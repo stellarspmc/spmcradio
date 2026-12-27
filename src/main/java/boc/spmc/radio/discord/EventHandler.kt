@@ -1,184 +1,166 @@
-package fun.spmc.radio.discord;
+package boc.spmc.radio.discord
 
-import com.sedmelluq.discord.lavaplayer.track.*;
+import boc.spmc.radio.MUSIC_CHANNEL_ID
+import boc.spmc.radio.appendEmbed
+import boc.spmc.radio.features.SPMCWrapped
+import boc.spmc.radio.features.SongToTitleCacher
+import boc.spmc.radio.getDuration
+import boc.spmc.radio.jdaBot
+import boc.spmc.radio.music.MusicPlayer
+import boc.spmc.radio.music.TrackScheduler
+import net.dv8tion.jda.api.EmbedBuilder
+import net.dv8tion.jda.api.entities.*
+import net.dv8tion.jda.api.events.guild.GuildReadyEvent
+import net.dv8tion.jda.api.events.guild.voice.GuildVoiceUpdateEvent
+import net.dv8tion.jda.api.events.interaction.command.SlashCommandInteractionEvent
+import net.dv8tion.jda.api.hooks.ListenerAdapter
+import net.dv8tion.jda.api.interactions.commands.OptionType
+import net.dv8tion.jda.api.interactions.commands.build.Commands
+import net.dv8tion.jda.api.utils.MarkdownUtil
+import java.awt.Color
+import java.net.URI
 
-import fun.spmc.radio.Config;
-import fun.spmc.radio.Utilities;
-import fun.spmc.radio.features.SPMCWrapped;
-import fun.spmc.radio.features.SongToTitleCacher;
-import fun.spmc.radio.music.*;
+class EventHandler: ListenerAdapter() {
+	override fun onGuildReady(e: GuildReadyEvent) {
+		e.getGuild().updateCommands().addCommands(
+			Commands.slash("play", "Play a song you want to listen! It can be from YouTube or SoundCloud!")
+				.addOption(OptionType.STRING, "song", "The song you want to play.", true, true),
+			Commands.slash("queue", "Queue a song you want to listen! It can be from YouTube or SoundCloud!")
+				.addOption(OptionType.STRING, "song", "The song you want to queue.", true, true),
+			Commands.slash("nowplaying", "Check what song is playing!"),
+			Commands.slash("queuelist", "Get the queue list of songs!"),
+			Commands.slash("volume", "Change the volume of the bot.")
+				.addOption(OptionType.INTEGER, "volume", "Volume", true, false),
+			Commands.slash("shuffle", "Shuffles the queue!"),
+			Commands.slash("skip", "Skip the song playing."),
+			Commands.slash("spmcwrapped", "How long have you been here...")
+				.addOption(OptionType.USER, "user", "Who do you want to check? Leave blank if yourself", false)
+		).queue()
+	}
 
-import net.dv8tion.jda.api.EmbedBuilder;
-import net.dv8tion.jda.api.entities.Member;
-import net.dv8tion.jda.api.entities.MessageEmbed;
-import net.dv8tion.jda.api.entities.User;
-import net.dv8tion.jda.api.events.guild.GuildReadyEvent;
-import net.dv8tion.jda.api.events.guild.voice.GuildVoiceUpdateEvent;
-import net.dv8tion.jda.api.events.interaction.command.*;
-import net.dv8tion.jda.api.hooks.ListenerAdapter;
-import net.dv8tion.jda.api.interactions.commands.*;
-import net.dv8tion.jda.api.interactions.commands.build.Commands;
+	override fun onSlashCommandInteraction(e: SlashCommandInteractionEvent) {
+		when (e.name) {
+			"play" -> {
+				val url = e.getOption("song")?.asString ?: return
+				MusicPlayer.stopAndLoadSong(if (isValidURL(url)) url else "ytmsearch:$url", e)
+			}
+			"queue" -> {
+				val url = e.getOption("song")?.asString ?: return
+				MusicPlayer.loadSong(if (isValidURL(url)) url else "ytmsearch:$url", e)
+			}
 
-import net.dv8tion.jda.api.utils.MarkdownUtil;
-import org.jetbrains.annotations.*;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
+			"nowplaying" -> e.replyEmbeds(nowPlayingEmbed).queue()
+			"queuelist" -> e.replyEmbeds(queueListEmbed).queue()
+			"spmcwrapped" -> e.replyEmbeds(getTotalTimeEmbed(e.getOption("user")?.getAsUser() ?: e.user)).queue()
+			"volume" -> {
+				val volume = (e.getOption("volume")?.asInt ?: return).coerceIn(0, 100)
+				TrackScheduler.setVolume(volume)
+				e.replyEmbeds(getVolumeEmbed(volume)).queue()
+			}
 
-import java.awt.*;
-import java.net.URL;
-import java.time.*;
-import java.util.*;
-import java.util.List;
-import java.util.stream.*;
+			"shuffle" -> {
+				TrackScheduler.shuffle()
+				e.replyEmbeds(shuffleEmbed).queue()
+			}
 
-import static fun.spmc.radio.SPMCRadio.bot;
+			"skip" -> {
+				TrackScheduler.skipTrack()
+				e.replyEmbeds(skipEmbed).queue()
+			}
+		}
+	}
 
-public class EventHandler extends ListenerAdapter {
-    private static final Logger log = LoggerFactory.getLogger(EventHandler.class);
-    public static final HashMap<Member, Long> usersInCall = new HashMap<>();
-    private static boolean isValidURL(String urlString) {
-        try {
-            URL url = new URL(urlString);
-            url.toURI();
-            return true;
-        } catch (Exception e) {
-            return false;
-        }
-    }
+	override fun onGuildVoiceUpdate(event: GuildVoiceUpdateEvent) {
+		val durationNow = TrackScheduler.playingTrack.position
 
-    @Override
-    public void onGuildReady(@NotNull GuildReadyEvent e) {
-        e.getGuild().updateCommands().addCommands(
-                Commands.slash("play", "Play a song you want to listen! It can be from YouTube or SoundCloud!")
-                        .addOption(OptionType.STRING, "song", "The song you want to play.", true, true),
-                Commands.slash("queue", "Queue a song you want to listen! It can be from YouTube or SoundCloud!")
-                        .addOption(OptionType.STRING, "song", "The song you want to queue.", true, true),
-                Commands.slash("nowplaying", "Check what song is playing!"),
-                Commands.slash("queuelist", "Get the queue list of songs!"),
-                Commands.slash("volume", "Change the volume of the bot.")
-                        .addOption(OptionType.INTEGER, "volume", "Volume", true, false),
-                Commands.slash("shuffle", "Shuffles the queue!"),
-                Commands.slash("skip", "Skip the song playing."),
-                Commands.slash("spmcwrapped", "How long have you been here...")
-                        .addOption(OptionType.USER, "user", "Who do you want to check? Leave blank if yourself", false)
-        ).queue();
-    }
-    
-    @Override
-    public void onSlashCommandInteraction(@NotNull SlashCommandInteractionEvent e) {
-        switch (e.getName()) {
-            case "play" -> {
-                String url = Objects.requireNonNull(e.getOption("song")).getAsString();
-                MusicPlayer.stopAndLoadSong(isValidURL(url) ? url : "ytmsearch:" + url, e);
-            }
-            case "queue" -> {
-                String url = Objects.requireNonNull(e.getOption("song")).getAsString();
-                MusicPlayer.loadSong(isValidURL(url) ? url : "ytmsearch:" + url, e);
-            }
-            case "nowplaying" -> e.replyEmbeds(getNowPlayingEmbed()).queue();
-            case "queuelist" -> e.replyEmbeds(getQueueListEmbed()).queue();
-            case "volume" -> {
-                int volume = Objects.requireNonNull(e.getOption("volume")).getAsInt();
-                volume = volume > 100 || volume < 0 ? 50 : volume;
-                TrackScheduler.setVolume(volume);
-                e.replyEmbeds(getVolumeEmbed(volume)).queue();
-            }
-            case "shuffle" -> {
-                TrackScheduler.shuffle();
-                e.replyEmbeds(getShuffleEmbed()).queue();
-            }
-            case "skip" -> {
-                TrackScheduler.skipTrack();
-                e.replyEmbeds(getSkipEmbed()).queue();
-            }
-            case "spmcwrapped" -> e.replyEmbeds(getTotalTimeEmbed(e.getOption("user") != null ? Objects.requireNonNull(e.getOption("user")).getAsUser() : e.getUser())).queue();
-        }
-    }
+		if (event.channelJoined == jdaBot.getVoiceChannelById(MUSIC_CHANNEL_ID!!)) usersInCall[event.entity] = durationNow
+		else if (event.channelLeft == jdaBot.getVoiceChannelById(MUSIC_CHANNEL_ID)) {
+			SPMCWrapped.addUserData(event.entity.user, TrackScheduler.playingTrack, usersInCall[event.entity] ?: return)
+			SPMCWrapped.save()
+			usersInCall.remove(event.entity)
+		}
+	}
 
-    private static @NotNull MessageEmbed getNowPlayingEmbed() {
-        AudioTrack playingTrack = TrackScheduler.getPlayingTrack();
-        EmbedBuilder embedBuilder = new EmbedBuilder();
-        embedBuilder.addField("Now Playing", MarkdownUtil.maskedLink(playingTrack.getInfo().title, playingTrack.getInfo().uri), true);
-        embedBuilder.addField("Author", MarkdownUtil.monospace(playingTrack.getInfo().author), true);
-        embedBuilder.addField("Duration", MarkdownUtil.monospace(Utilities.getDuration(Duration.ofMillis(playingTrack.getPosition())) + " - " + Utilities.getDuration(Duration.ofMillis(playingTrack.getDuration()))), true);
-        return Utilities.appendEmbed(embedBuilder);
-    }
+	companion object {
+		@JvmField val usersInCall = HashMap<Member, Long>()
+		private fun isValidURL(urlString: String): Boolean {
+			try {
+				URI(urlString)
+				return true
+			} catch (_: Exception) { return false }
+		}
 
-    private static @NotNull MessageEmbed getVolumeEmbed(int volume) {
-        EmbedBuilder embedBuilder = new EmbedBuilder();
-        embedBuilder.setDescription("Changed volume to " + MarkdownUtil.monospace(String.valueOf(volume)) +"%.");
-        embedBuilder.setColor(new Color(2600572));
-        return embedBuilder.build();
-    }
+		private val nowPlayingEmbed: MessageEmbed
+			get() {
+				val playingTrack = TrackScheduler.playingTrack
+				val embedBuilder = EmbedBuilder()
+				embedBuilder.addField("Now Playing", MarkdownUtil.maskedLink(playingTrack.info.title, playingTrack.info.uri), true)
+				embedBuilder.addField("Author", MarkdownUtil.monospace(playingTrack.info.author), true)
+				embedBuilder.addField("Duration", MarkdownUtil.monospace("${getDuration(playingTrack.position)} - ${getDuration(playingTrack.duration)}"), true)
+				return appendEmbed(embedBuilder)
+			}
 
-    private static @NotNull MessageEmbed getShuffleEmbed() {
-        EmbedBuilder embedBuilder = new EmbedBuilder();
-        embedBuilder.setDescription("Shuffled queue.");
-        embedBuilder.setColor(new Color(2600572));
-        return embedBuilder.build();
-    }
+		private fun getVolumeEmbed(volume: Int): MessageEmbed {
+			val embedBuilder = EmbedBuilder()
+			embedBuilder.setDescription("Changed volume to ${MarkdownUtil.monospace(volume.toString())}%.")
+			embedBuilder.setColor(Color(2600572))
+			return embedBuilder.build()
+		}
 
-    private static @NotNull MessageEmbed getTotalTimeEmbed(User user) {
-        EmbedBuilder embedBuilder = new EmbedBuilder();
-        embedBuilder.setTitle(user.getName() + "'s Top 5 Songs");
-        StringBuilder string = new StringBuilder();
-        List<Map.Entry<String, Long>> topSongs = SPMCWrapped.topFiveSongs(user);
-        int i = 1;
-        for (Map.Entry<String, Long> entry: topSongs) {
-            string.append(i).append(". ")
-                    .append(SongToTitleCacher.fetchSongData(entry.getKey()))
-                    .append(" (")
-                    .append(Utilities.getDuration(Duration.ofMillis(entry.getValue())))
-                    .append(")\n");
-            i++;
-        }
+		private val shuffleEmbed: MessageEmbed
+			get() {
+				val embedBuilder = EmbedBuilder()
+				embedBuilder.setDescription("Shuffled queue.")
+				embedBuilder.setColor(Color(2600572))
+				return embedBuilder.build()
+			}
 
-        embedBuilder.setDescription(string.toString());
-        embedBuilder.addField("Total Playtime", MarkdownUtil.monospace(Utilities.getDuration(Duration.ofMillis(SPMCWrapped.fetchPlaytime(user)))), true);
-        return Utilities.appendEmbed(embedBuilder);
-    }
+		private fun getTotalTimeEmbed(user: User): MessageEmbed {
+			val embedBuilder = EmbedBuilder()
+			embedBuilder.setTitle("${user.name}'s Top 5 Songs")
+			val string = StringBuilder()
+			val topSongs: MutableList<MutableMap.MutableEntry<String, Long>> = SPMCWrapped.topFiveSongs(user)
+			var i = 1
+			for ((key, value) in topSongs) {
+				string.append("$i. ${SongToTitleCacher.fetchSongData(key)} (${getDuration(value)})\n")
+				i++
+			}
 
-    private static @NotNull MessageEmbed getSkipEmbed() {
-        EmbedBuilder embedBuilder = new EmbedBuilder();
-        embedBuilder.setDescription("Skipped track.");
-        embedBuilder.setColor(new Color(2600572));
-        return embedBuilder.build();
-    }
+			embedBuilder.setDescription(string.toString())
+			embedBuilder.addField("Total Playtime", MarkdownUtil.monospace(getDuration(SPMCWrapped.fetchPlaytime(user))), true)
+			return appendEmbed(embedBuilder)
+		}
 
-    private static @NotNull MessageEmbed getQueueListEmbed() {
-        EmbedBuilder embedBuilder = new EmbedBuilder();
-        embedBuilder.setTitle("Queue List");
+		private val skipEmbed: MessageEmbed
+			get() {
+				val embedBuilder = EmbedBuilder()
+				embedBuilder.setDescription("Skipped track.")
+				embedBuilder.setColor(Color(2600572))
+				return embedBuilder.build()
+			}
 
-        ArrayList<AudioTrack> array = TrackScheduler.arrayQueue;
-        StringBuilder oldString = new StringBuilder();
-        StringBuilder string = new StringBuilder();
+		private val queueListEmbed: MessageEmbed
+			get() {
+				val embedBuilder = EmbedBuilder()
+				embedBuilder.setTitle("Queue List")
 
-        for (AudioTrack track: array) {
-            oldString.append(Objects.equals(track.getIdentifier(), TrackScheduler.getPlayingTrack().getIdentifier()) ? "→ " : "");
-            oldString.append(array.indexOf(track) + 1).append(". ").append(track.getInfo().title).append(" - ").append(track.getInfo().author);
-            oldString.append(" (").append(Utilities.getDuration(Duration.ofMillis(track.getDuration()))).append(")\n");
-            if (oldString.toString().length() + string.toString().length() > 4096) break;
-            string.append(oldString);
-            oldString.setLength(0);
-        }
+				val array = TrackScheduler.arrayQueue
+				val oldString = StringBuilder()
+				val string = StringBuilder()
 
-        embedBuilder.setDescription(string.toString());
-        embedBuilder.addField("Total Track Count", MarkdownUtil.monospace(String.valueOf(array.size())), true);
-        embedBuilder.addField("Total Time", MarkdownUtil.monospace(Utilities.getDuration(Duration.ofMillis(array.stream().mapToLong(AudioTrack::getDuration).sum()))), true);
-        embedBuilder.addField("Now Playing", MarkdownUtil.maskedLink(TrackScheduler.getPlayingTrack().getInfo().title, TrackScheduler.getPlayingTrack().getInfo().uri), true);
-        return Utilities.appendEmbed(embedBuilder);
-    }
+				for (track in array) {
+					oldString.append(if (track.identifier == TrackScheduler.playingTrack.identifier) "→ " else "")
+					oldString.append("${array.indexOf(track) + 1}. ${track.info.title} - ${track.info.author} (${getDuration(track.duration)})\n")
+					if (oldString.toString().length + string.toString().length > 4096) break
+					string.append(oldString)
+					oldString.setLength(0)
+				}
 
-    @Override
-    public void onGuildVoiceUpdate(@NotNull GuildVoiceUpdateEvent event) {
-        long durationNow = 0;
-        if (TrackScheduler.getPlayingTrack() != null) durationNow = TrackScheduler.getPlayingTrack().getPosition();
-
-        if (Objects.equals(event.getChannelJoined(), bot.getVoiceChannelById(Config.MUSIC_CHANNEL_ID))) usersInCall.put(event.getEntity(), durationNow);
-        else if (Objects.equals(event.getChannelLeft(), bot.getVoiceChannelById(Config.MUSIC_CHANNEL_ID))) {
-            SPMCWrapped.addUserData(event.getEntity().getUser(), TrackScheduler.getPlayingTrack(), usersInCall.get(event.getEntity()));
-            SPMCWrapped.save();
-            usersInCall.remove(event.getEntity());
-        }
-    }
+				embedBuilder.setDescription(string.toString())
+				embedBuilder.addField("Total Track Count", MarkdownUtil.monospace(array.size.toString()), true)
+				embedBuilder.addField("Total Time", MarkdownUtil.monospace(getDuration(array.stream().mapToLong { it.duration }.sum())), true)
+				embedBuilder.addField("Now Playing", MarkdownUtil.maskedLink(TrackScheduler.playingTrack.info.title, TrackScheduler.playingTrack.info.uri), true)
+				return appendEmbed(embedBuilder)
+			}
+	}
 }

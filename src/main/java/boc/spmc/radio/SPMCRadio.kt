@@ -1,40 +1,71 @@
-package fun.spmc.radio;
+package boc.spmc.radio
 
-import fun.spmc.radio.discord.EventHandler;
-import fun.spmc.radio.features.SPMCWrapped;
-import fun.spmc.radio.features.SongToTitleCacher;
-import fun.spmc.radio.music.MusicPlayer;
-import moe.kyokobot.libdave.DaveFactory;
-import moe.kyokobot.libdave.NativeDaveFactory;
-import moe.kyokobot.libdave.jda.LDJDADaveSessionFactory;
-import net.dv8tion.jda.api.JDA;
-import net.dv8tion.jda.api.JDABuilder;
-import net.dv8tion.jda.api.audio.AudioModuleConfig;
-import net.dv8tion.jda.api.audio.dave.DaveSessionFactory;
-import net.dv8tion.jda.api.requests.GatewayIntent;
-import net.dv8tion.jda.api.utils.MemberCachePolicy;
+import boc.spmc.radio.discord.*
+import boc.spmc.radio.music.*
+import moe.kyokobot.libdave.NativeDaveFactory
+import moe.kyokobot.libdave.jda.LDJDADaveSessionFactory
+import net.dv8tion.jda.api.EmbedBuilder
+import net.dv8tion.jda.api.JDABuilder
+import net.dv8tion.jda.api.audio.AudioModuleConfig
+import net.dv8tion.jda.api.entities.*
+import net.dv8tion.jda.api.requests.GatewayIntent
+import net.dv8tion.jda.api.utils.MemberCachePolicy
+import org.apache.commons.configuration2.*
+import org.apache.commons.configuration2.builder.FileBasedConfigurationBuilder
+import org.apache.commons.configuration2.builder.fluent.Configurations
+import java.awt.Color
+import java.io.File
+import java.nio.file.Files
+import java.nio.file.Paths
+import java.time.Instant
+import kotlin.collections.forEach
+import kotlin.time.DurationUnit
+import kotlin.time.toDuration
 
-import java.io.IOException;
-import java.nio.file.Files;
-import java.nio.file.Paths;
+private val configs = Configurations()
+private val configFile = File("config/config.properties")
 
-public class SPMCRadio {
-    public static JDA bot;
-    public static void main(String[] args) throws InterruptedException, IOException {
-        DaveFactory daveFactory = new NativeDaveFactory();
-        DaveSessionFactory daveSessionFactory = new LDJDADaveSessionFactory(daveFactory);
+val builder: FileBasedConfigurationBuilder<PropertiesConfiguration> = configs.propertiesBuilder(configFile)
+val config: BaseConfiguration = builder.getConfiguration()
 
-        Files.createDirectories(Paths.get("config"));
-        Config.init();
-        SPMCWrapped.init();
-        SongToTitleCacher.init();
-        bot = JDABuilder.createDefault(Config.BOT_TOKEN)
-                .setMemberCachePolicy(MemberCachePolicy.ALL)
-                .enableIntents(GatewayIntent.DIRECT_MESSAGE_TYPING, GatewayIntent.GUILD_MEMBERS, GatewayIntent.GUILD_MESSAGE_REACTIONS, GatewayIntent.MESSAGE_CONTENT, GatewayIntent.GUILD_VOICE_STATES)
-                .addEventListeners(new EventHandler())
-                .setAudioModuleConfig(new AudioModuleConfig()  .withDaveSessionFactory(daveSessionFactory))
-                .build();
-         bot.awaitReady();
-         MusicPlayer.playMusic();
-    }
+val BOT_TOKEN: String? = config.getString("token")
+val MUSIC_CHANNEL_ID: String? = config.getString("music.channel.id")
+val GUILD_ID: String? = config.getString("guild.id")
+val REFRESH_TOKEN: String? = config.getString("refresh.token")
+
+private val daveFactory = NativeDaveFactory()
+private val daveSessionFactory = LDJDADaveSessionFactory(daveFactory)
+val jdaBot = JDABuilder.createDefault(BOT_TOKEN).setMemberCachePolicy(MemberCachePolicy.ALL)
+	.enableIntents(GatewayIntent.DIRECT_MESSAGE_TYPING, GatewayIntent.GUILD_MEMBERS, GatewayIntent.GUILD_MESSAGE_REACTIONS, GatewayIntent.MESSAGE_CONTENT, GatewayIntent.GUILD_VOICE_STATES)
+	.addEventListeners(EventHandler()).setAudioModuleConfig(AudioModuleConfig().withDaveSessionFactory(daveSessionFactory)).build()
+
+fun main() {
+	if (Files.notExists(Paths.get("config"))) Files.createDirectories(Paths.get("config"))
+
+	try {
+		if (!configFile.exists()) configFile.createNewFile()
+		if (BOT_TOKEN == null || MUSIC_CHANNEL_ID == null || GUILD_ID == null) {
+			config.addProperty("token", "")
+			config.addProperty("music.channel.id", "")
+			config.addProperty("guild.id", "")
+			config.addProperty("refresh.token", "")
+			builder.save()
+			error("The bot token and music channel id are not set.")
+		}
+	} catch (e: Exception) { error(e) }
+
+	jdaBot.awaitReady()
+	MusicPlayer.playMusic()
 }
+
+fun getDuration(long: Long) = long.toDuration(DurationUnit.MILLISECONDS).toComponents { h, m, s, _ -> if (h == 0L) String.format("%02d:%02d", m, s) else String.format("%02d:%02d:%02d", h, m, s) }
+fun appendEmbed(builder: EmbedBuilder): MessageEmbed {
+	builder.setImage("https://media1.tenor.com/images/b3b66ace65470cba241193b62366dfee/tenor.gif")
+	builder.setColor(Color(2600572))
+	builder.setFooter("SPMCRadio v3.4") // find a way to embed version!!!
+	builder.setTimestamp(Instant.ofEpochMilli(System.currentTimeMillis()))
+	return builder.build()
+}
+
+fun hashMapSetAll(hashMap: HashMap<Member, Long>, value: Long) { hashMap.forEach { hashMap[it.key] = value } }
+fun hashMapPutAll(hashMap: HashMap<Member, Long>, members: List<Member>, value: Long) { members.forEach { hashMap[it] = value } }

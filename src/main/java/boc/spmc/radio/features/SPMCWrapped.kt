@@ -1,78 +1,73 @@
-package fun.spmc.radio.features;
+package boc.spmc.radio.features
 
-import com.sedmelluq.discord.lavaplayer.track.AudioTrack;
-import net.dv8tion.jda.api.entities.User;
-import org.json.simple.JSONObject;
-import org.json.simple.parser.JSONParser;
-import org.json.simple.parser.ParseException;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
+import com.sedmelluq.discord.lavaplayer.track.AudioTrack
+import net.dv8tion.jda.api.entities.User
+import org.json.simple.JSONObject
+import org.json.simple.parser.JSONParser
+import org.slf4j.Logger
+import org.slf4j.LoggerFactory
+import java.io.File
+import java.io.FileReader
+import java.io.FileWriter
+import java.util.*
+import java.util.concurrent.atomic.AtomicLong
 
-import java.io.*;
-import java.util.*;
-import java.util.concurrent.atomic.AtomicLong;
+object SPMCWrapped {
+	private val log: Logger = LoggerFactory.getLogger(SPMCWrapped::class.java)
+	private var wrappedFile = File("config/wrapped.json")
+	private var file = JSONObject()
 
-public class SPMCWrapped {
-    private static final Logger log = LoggerFactory.getLogger(SPMCWrapped.class);
-    private static File wrappedFile;
-    private static JSONObject file = new JSONObject();
+	init {
+		try {
+			if (!wrappedFile.exists()) wrappedFile.createNewFile()
+			else file = JSONParser().parse(FileReader(wrappedFile)) as JSONObject
+		} catch (e: Exception) { error(e) }
+	}
 
-    public static void init() {
-        wrappedFile = new File("config/wrapped.json");
-        try {
-            if (!wrappedFile.exists()) wrappedFile.createNewFile();
-            else file = (JSONObject) new JSONParser().parse(new FileReader(wrappedFile));
-        } catch (IOException | ParseException e) {
-            throw new RuntimeException(e);
-        }
-    }
+	@JvmStatic
+	fun addUserData(user: User, track: AudioTrack?, joinDuration: Long) {
+		val userSongList = HashMap(fetchUserSongList(user))
+		if (track == null) return
+		val duration = track.position - joinDuration
+		if (duration <= 0) return
+		if (user.isBot) return
 
-    public static void addUserData(User user, AudioTrack track, long joinDuration) {
-        HashMap<String, Long> userSongList = new HashMap<>(fetchUserSongList(user));
-        if (track == null) return;
-        long duration = track.getPosition() - joinDuration;
-        if (duration <= 0) return;
-        if (user.isBot()) return;
+		if (userSongList.containsKey(track.info.identifier)) userSongList[track.info.identifier] = userSongList[track.info.identifier]!! + duration
+		else userSongList[track.info.identifier] = duration
+		file[user.id] = userSongList
+	}
 
-        if (userSongList.containsKey(track.getInfo().identifier)) userSongList.put(track.getInfo().identifier, userSongList.get(track.getInfo().identifier) + duration);
-        else userSongList.put(track.getInfo().identifier, duration);
-        file.put(user.getId(), userSongList);
-    }
+	@JvmStatic
+	fun fetchPlaytime(user: User): Long {
+		val userSongList = fetchUserSongList(user)
+		val total = AtomicLong()
+		userSongList.forEach { total.addAndGet(it.value) }
+		return total.get()
+	}
 
-    public static long fetchPlaytime(User user) {
-        HashMap<String, Long> userSongList = fetchUserSongList(user);
-        AtomicLong total = new AtomicLong();
-        userSongList.forEach((a, b) -> total.addAndGet(b));
-        return total.get();
-    }
+	private fun fetchUserSongList(user: User): HashMap<String, Long> {
+		return file.getOrDefault(user.id, HashMap<String, Long>()) as HashMap<String, Long> // shut up!
+	}
 
-    private static HashMap<String, Long> fetchUserSongList(User user) {
-        return (HashMap<String, Long>) file.getOrDefault(user.getId(), new HashMap<String, Long>());
-    }
+	@JvmStatic
+	fun save() {
+		try {
+			val myWriter = FileWriter(wrappedFile)
+			myWriter.write(file.toString())
+			myWriter.close()
+		} catch (ex: Exception) { log.error(ex.message) }
+	}
 
-    public static void save() {
-        try {
-            FileWriter myWriter = new FileWriter(wrappedFile);
-            myWriter.write(file.toString());
-            myWriter.close();
-        } catch (Exception ex) {
-            log.error(ex.getMessage());
-        }
-    }
+	@JvmStatic
+	fun topFiveSongs(user: User): MutableList<MutableMap.MutableEntry<String, Long>> {
+		val userSongList = HashMap(fetchUserSongList(user))
+		val list = ArrayList<Long>()
+		for (entry in userSongList.entries) list.add(entry.value)
 
-    public static List<Map.Entry<String, Long>> topFiveSongs(User user) {
-        HashMap<String, Long> userSongList = new HashMap<>(fetchUserSongList(user));
-        ArrayList<Long> list = new ArrayList<>();
-
-        for (Map.Entry<String, Long> entry : userSongList.entrySet()) list.add(entry.getValue());
-
-        list.sort(Collections.reverseOrder());
-        List<Map.Entry<String, Long>> sortedArray = new ArrayList<>();
-
-        for (long str : list) for (Map.Entry<String, Long> entry : userSongList.entrySet())
-                if (entry.getValue().equals(str)) sortedArray.add(entry);
-
-        if (sortedArray.size() > 5) sortedArray = sortedArray.subList(0, 5);
-        return sortedArray;
-    }
+		list.sortWith(Collections.reverseOrder())
+		var sortedArray: MutableList<MutableMap.MutableEntry<String, Long>> = ArrayList()
+		for (str in list) for (entry in userSongList.entries) if (entry.value == str) sortedArray.add(entry)
+		if (sortedArray.size > 5) sortedArray = sortedArray.subList(0, 5)
+		return sortedArray
+	}
 }

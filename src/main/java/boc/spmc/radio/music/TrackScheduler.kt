@@ -1,80 +1,75 @@
-package fun.spmc.radio.music;
+package boc.spmc.radio.music
 
-import com.sedmelluq.discord.lavaplayer.player.AudioPlayer;
-import com.sedmelluq.discord.lavaplayer.player.event.AudioEventAdapter;
-import com.sedmelluq.discord.lavaplayer.track.AudioTrack;
-import com.sedmelluq.discord.lavaplayer.track.AudioTrackEndReason;
-import fun.spmc.radio.Utilities;
-import fun.spmc.radio.discord.EventHandler;
-import fun.spmc.radio.features.SPMCWrapped;
-import fun.spmc.radio.features.SongToTitleCacher;
+import com.sedmelluq.discord.lavaplayer.player.AudioPlayer
+import com.sedmelluq.discord.lavaplayer.player.event.AudioEventAdapter
+import com.sedmelluq.discord.lavaplayer.track.AudioTrack
+import com.sedmelluq.discord.lavaplayer.track.AudioTrackEndReason
+import boc.spmc.radio.discord.EventHandler
+import boc.spmc.radio.features.SPMCWrapped
+import boc.spmc.radio.features.SongToTitleCacher
+import boc.spmc.radio.hashMapSetAll
+import java.util.concurrent.BlockingQueue
+import java.util.concurrent.LinkedBlockingQueue
 
-import java.util.ArrayList;
-import java.util.Collections;
-import java.util.Objects;
-import java.util.concurrent.BlockingQueue;
-import java.util.concurrent.LinkedBlockingQueue;
+class TrackScheduler(player: AudioPlayer): AudioEventAdapter() {
+	var lastTrack: AudioTrack? = null
+	init {
+		Companion.player = player
+		queue = LinkedBlockingQueue()
+		arrayQueue = ArrayList()
+	}
 
-public class TrackScheduler extends AudioEventAdapter {
+	fun queue(track: AudioTrack) {
+		val clonedTrack = track.makeClone()
+		if (arrayQueue.isNotEmpty()) queue.offer(clonedTrack)
+		startTrack(clonedTrack, true)
+		arrayQueue.add(clonedTrack)
+	}
 
-    private static AudioPlayer player;
-    private static BlockingQueue<AudioTrack> queue;
-    public static ArrayList<AudioTrack> arrayQueue;
-    AudioTrack lastTrack;
-    public static boolean shuffled = false;
+	override fun onTrackEnd(player: AudioPlayer, track: AudioTrack, endReason: AudioTrackEndReason) {
+		this.lastTrack = track
+		EventHandler.usersInCall.forEach { [a, b] -> SPMCWrapped.addUserData(a.user, track, b) }
+		hashMapSetAll(EventHandler.usersInCall, 0L)
+		SPMCWrapped.save()
 
-    public TrackScheduler(AudioPlayer player) {
-        TrackScheduler.player = player;
-        queue = new LinkedBlockingQueue<>();
-        arrayQueue = new ArrayList<>();
-    }
+		SongToTitleCacher.addSongData(track)
 
-    public void queue(AudioTrack track) {
-        AudioTrack clonedTrack = track.makeClone();
-        if (!arrayQueue.isEmpty()) queue.offer(clonedTrack);
-        startTrack(clonedTrack, true);
-        arrayQueue.add(clonedTrack);
-    }
+		if (endReason.mayStartNext || endReason == AudioTrackEndReason.CLEANUP || endReason == AudioTrackEndReason.STOPPED) {
+			val track2: AudioTrack = queue.poll()
+			if (!startTrack(track2.makeClone(), false)) MusicPlayer.loopQueue()
+		}
+	}
 
-    public static void shuffle() {
-        AudioTrack playing = player.getPlayingTrack();
-        ArrayList<AudioTrack> tempArray = arrayQueue;
-        ArrayList<AudioTrack> array = new ArrayList<>();
+	fun clearQueue() {
+		queue.clear()
+		arrayQueue.clear()
+	}
 
-        queue.clear();
-        Collections.shuffle(tempArray);
-        tempArray.forEach(track -> {
-            if (!Objects.equals(track.getInfo().uri, playing.getInfo().uri)) array.add(track.makeClone());
-        });
-        array.forEach(track -> queue.offer(track.makeClone()));
-        array.add(0, playing);
+	companion object {
+		private var player: AudioPlayer? = null // maybe do something about this, instead of using null?
+		private lateinit var queue: BlockingQueue<AudioTrack> // maybe do something about this, instead of using null?
+		lateinit var arrayQueue: ArrayList<AudioTrack> // maybe do something about this, instead of using null?
+		var shuffled = false
 
-        shuffled = !shuffled;
-        arrayQueue = array;
-    }
+		@JvmStatic
+		fun shuffle() {
+			val playing = player?.playingTrack ?: return
+			val tempArray = arrayQueue
+			val array = ArrayList<AudioTrack>()
 
-    @Override
-    public void onTrackEnd(AudioPlayer player, AudioTrack track, AudioTrackEndReason endReason) {
-        this.lastTrack = track;
-        EventHandler.usersInCall.forEach((a, b) -> SPMCWrapped.addUserData(a.getUser(), track, b));
-        Utilities.hashMapSetAll(EventHandler.usersInCall, 0L);
-        SPMCWrapped.save();
+			queue.clear()
+			tempArray.shuffle()
+			tempArray.forEach { if (it.info.uri != playing.info.uri) array.add(it.makeClone()) }
+			array.forEach { queue.offer(it.makeClone()) }
+			array.add(0, playing)
 
-        SongToTitleCacher.addSongData(track);
+			shuffled = !shuffled
+			arrayQueue = array
+		}
 
-        if (endReason.mayStartNext || endReason == AudioTrackEndReason.CLEANUP || endReason == AudioTrackEndReason.STOPPED) {
-            AudioTrack track2 = queue.poll();
-            if (track2 == null || !startTrack(track2.makeClone(), false)) MusicPlayer.loopQueue();
-        }
-    }
-
-    public void clearQueue() {
-        queue.clear();
-        arrayQueue.clear();
-    }
-
-    public static boolean startTrack(AudioTrack track, boolean bool) { return player.startTrack(track, bool); }
-    public static AudioTrack getPlayingTrack() { return player.getPlayingTrack(); }
-    public static void skipTrack() { player.stopTrack(); }
-    public static void setVolume(int volume) { player.setVolume(volume); }
+		fun startTrack(track: AudioTrack, bool: Boolean) = player!!.startTrack(track, bool)
+		@JvmStatic val playingTrack: AudioTrack get() = player!!.playingTrack
+		@JvmStatic fun skipTrack() { player!!.stopTrack() }
+		@JvmStatic fun setVolume(volume: Int) { player!!.volume = volume }
+	}
 }

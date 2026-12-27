@@ -1,18 +1,13 @@
-package fun.spmc.radio.music;
+package boc.spmc.radio.music
 
-import com.sedmelluq.discord.lavaplayer.player.AudioPlayer;
-import com.sedmelluq.discord.lavaplayer.player.AudioPlayerManager;
-import org.jetbrains.annotations.NotNull;
+import com.sedmelluq.discord.lavaplayer.player.AudioPlayer
+import com.sedmelluq.discord.lavaplayer.player.AudioPlayerManager
 
-public class MusicManager {
-    public final AudioPlayer player;
-    public final TrackScheduler scheduler;
+class MusicManager(manager: AudioPlayerManager) {
+	@JvmField val player: AudioPlayer = manager.createPlayer()
+	@JvmField val scheduler: TrackScheduler = TrackScheduler(player)
 
-    public MusicManager(@NotNull AudioPlayerManager manager) {
-        player = manager.createPlayer();
-        scheduler = new TrackScheduler(player);
-        player.addListener(scheduler);
-    }
+	init { player.addListener(scheduler) }
 
-    public MusicSendHandler getSendHandler() { return new MusicSendHandler(player); }
+	val sendHandler: MusicSendHandler get() = MusicSendHandler(player)
 }
