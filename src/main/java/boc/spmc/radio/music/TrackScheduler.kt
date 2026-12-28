@@ -4,69 +4,74 @@ import com.sedmelluq.discord.lavaplayer.player.AudioPlayer
 import com.sedmelluq.discord.lavaplayer.player.event.AudioEventAdapter
 import com.sedmelluq.discord.lavaplayer.track.AudioTrack
 import com.sedmelluq.discord.lavaplayer.track.AudioTrackEndReason
-import boc.spmc.radio.discord.EventHandler
-import boc.spmc.radio.features.SPMCWrapped
-import boc.spmc.radio.features.SongToTitleCacher
-import boc.spmc.radio.hashMapSetAll
 import java.util.concurrent.BlockingQueue
 import java.util.concurrent.LinkedBlockingQueue
 
-class TrackScheduler(player: AudioPlayer): AudioEventAdapter() {
-	var lastTrack: AudioTrack? = null
-	init {
-		Companion.player = player
-		queue = LinkedBlockingQueue()
-		arrayQueue = ArrayList()
-	}
+class TrackScheduler(private val player: AudioPlayer, private val onTrackEnd: (AudioTrack) -> Unit, private val onQueueEmpty: () -> Unit): AudioEventAdapter() {
+
+	private val queue: BlockingQueue<AudioTrack> = LinkedBlockingQueue()
+	val arrayQueue: ArrayList<AudioTrack> = ArrayList()
+
+	var shuffled: Boolean = false
+		private set
+
+	// set by skip() / stopAndClear() so onTrackEnd doesn't auto-advance
+	private var manualStop: Boolean = false
 
 	fun queue(track: AudioTrack) {
-		val clonedTrack = track.makeClone()
-		if (arrayQueue.isNotEmpty()) queue.offer(clonedTrack)
-		startTrack(clonedTrack, true)
-		arrayQueue.add(clonedTrack)
+		val clone = track.makeClone()
+		arrayQueue.add(clone)
+		// startTrack returns true if it actually started playing (nothing was playing)
+		if (!player.startTrack(clone, true)) queue.offer(clone)
 	}
 
-	override fun onTrackEnd(player: AudioPlayer, track: AudioTrack, endReason: AudioTrackEndReason) {
-		this.lastTrack = track
-		EventHandler.usersInCall.forEach { [a, b] -> SPMCWrapped.addUserData(a.user, track, b) }
-		hashMapSetAll(EventHandler.usersInCall, 0L)
-		SPMCWrapped.save()
+	override fun onTrackEnd(player: AudioPlayer, track: AudioTrack, reason: AudioTrackEndReason) {
+		onTrackEnd(track)
 
-		SongToTitleCacher.addSongData(track)
+		val shouldAdvance = when (reason) {
+			AudioTrackEndReason.FINISHED,
+			AudioTrackEndReason.LOAD_FAILED -> true
+			AudioTrackEndReason.STOPPED,
+			AudioTrackEndReason.CLEANUP -> !manualStop
+			AudioTrackEndReason.REPLACED -> false
+		}
+		manualStop = false
+		if (!shouldAdvance) return
 
-		if (endReason.mayStartNext || endReason == AudioTrackEndReason.CLEANUP || endReason == AudioTrackEndReason.STOPPED)
-			if (!startTrack(queue.poll().makeClone(), false)) MusicPlayer.loopQueue()
+		val next = queue.poll()
+		if (next == null) onQueueEmpty()
+		else player.startTrack(next, false)
 	}
 
-	fun clearQueue() {
+	fun skip() {
+		manualStop = true
+		player.stopTrack()
+	}
+
+	fun stopAndClear() {
+		manualStop = true
+		queue.clear()
+		arrayQueue.clear()
+		player.stopTrack()
+	}
+
+	fun clear() {
 		queue.clear()
 		arrayQueue.clear()
 	}
 
-	companion object {
-		private var player: AudioPlayer? = null // maybe do something about this, instead of using null?
-		private lateinit var queue: BlockingQueue<AudioTrack> // maybe do something about this, instead of using null?
-		lateinit var arrayQueue: ArrayList<AudioTrack> // maybe do something about this, instead of using null?
-		var shuffled = false
+	fun shuffle() {
+		val playing = player.playingTrack ?: return
+		queue.clear()
 
-		fun shuffle() {
-			val playing = player?.playingTrack ?: return
-			val tempArray = arrayQueue
-			val array = ArrayList<AudioTrack>()
+		val remaining = arrayQueue.filter { it !== playing }.shuffled()
+		arrayQueue.clear()
+		arrayQueue.add(playing)
+		arrayQueue.addAll(remaining)
+		remaining.forEach { queue.offer(it) }
 
-			queue.clear()
-			tempArray.shuffle()
-			tempArray.forEach { if (it.info.uri != playing.info.uri) array.add(it.makeClone()) }
-			array.forEach { queue.offer(it.makeClone()) }
-			array.add(0, playing)
-
-			shuffled = !shuffled
-			arrayQueue = array
-		}
-
-		fun startTrack(track: AudioTrack, bool: Boolean) = player!!.startTrack(track, bool)
-		val playingTrack: AudioTrack? get() = player?.playingTrack
-		fun skipTrack() { player!!.stopTrack() }
-		fun setVolume(volume: Int) { player!!.volume = volume }
+		shuffled = !shuffled
 	}
+
+	fun setVolume(volume: Int) { player.volume = volume }
 }

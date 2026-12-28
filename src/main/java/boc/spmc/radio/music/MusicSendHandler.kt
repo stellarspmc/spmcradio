@@ -14,5 +14,4 @@ class MusicSendHandler(private val player: AudioPlayer): AudioSendHandler {
 	override fun canProvide() = this.player.provide(this.frame)
 	override fun provide20MsAudio() = (this.buffer as Buffer).flip() as ByteBuffer
 	override fun isOpus() = true
-
 }

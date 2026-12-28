@@ -9,7 +9,7 @@ The only reason for it to exist is that Groovy was shut down.
 - cool wrapper thing lol
 
 ## Stable Build
-The now stable build is v3.3 available for download at [here](https://github.com/stellarspmc/spmcradio/releases/).
+The now stable build is v3.5 available for download at [here](https://github.com/stellarspmc/spmcradio/releases/).
 
 Docker version: https://hub.docker.com/repository/docker/tcfplayz/musicspmc/general (please use latest)
 
