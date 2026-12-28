@@ -3,35 +3,43 @@ package boc.spmc.radio.features
 import com.sedmelluq.discord.lavaplayer.track.AudioTrack
 import org.json.simple.JSONObject
 import org.json.simple.parser.JSONParser
+import org.slf4j.LoggerFactory
 import java.io.File
 import java.io.FileReader
 import java.io.FileWriter
 
 object SongToTitleCacher {
-	private var cache = File("config/song_title.json")
-	private var file = JSONObject()
+	private val log = LoggerFactory.getLogger(SongToTitleCacher::class.java)
+	private val cacheFile = File("config/song_title.json")
+	private val data = JSONObject()
 
 	init {
 		try {
-			if (!cache.exists()) cache.createNewFile()
-			else file = JSONParser().parse(FileReader(cache)) as JSONObject
-		} catch (e: Exception) { error(e) }
+			if (cacheFile.exists()) {
+				val parsed = JSONParser().parse(FileReader(cacheFile)) as JSONObject
+				data.putAll(parsed)
+			}
+		} catch (e: Exception) { log.error("Failed to load song_title.json", e) }
 	}
 
+	@Synchronized
 	fun addSongData(track: AudioTrack) {
-		if (!containsSongData(track.info.identifier)) {
-			file[track.info.identifier] = track.info.title
+		val id = track.info.identifier ?: return
+		if (!data.containsKey(id)) {
+			data[id] = track.info.title
 			save()
 		}
 	}
 
-	fun containsSongData(identifier: String) = file.containsKey(identifier)
-	fun fetchSongData(identifier: String) = file.getOrDefault(identifier, "") as String
-	fun save() {
-		try {
-			val myWriter = FileWriter(cache)
-			myWriter.write(file.toString())
-			myWriter.close()
-		} catch (ex: Exception) { error(ex.message?: "no message?") }
+	@Synchronized
+	fun containsSongData(identifier: String) = data.containsKey(identifier)
+
+	@Synchronized
+	fun fetchSongData(identifier: String) = data.getOrDefault(identifier, "") as String
+
+	@Synchronized
+	private fun save() {
+		try { FileWriter(cacheFile).use { it.write(data.toString()) } }
+		catch (ex: Exception) { log.error("Failed to save song_title.json", ex) }
 	}
 }

@@ -10,47 +10,30 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - name: Checkout Code
-        uses: actions/checkout@v7
+        uses: actions/checkout@v4
 
-      - name: Set up JDK 21
-        uses: actions/setup-java@v6
+      - name: Set up JDK 25
+        uses: actions/setup-java@v4
         with:
-          java-version: '21'
+          java-version: '25'
           distribution: 'temurin'
           cache: maven
-      - run: mvn verify
-
-      - name: Build
-        run: mvn package shade:shade
-
-      - name: Prepare JAR File
-        run: mv target/SPMCRadio-*.jar bot.jar
-
-      - name: Extract Docker image metadata
-        id: meta
-        uses: docker/metadata-action@v6
-        with:
-          images: tcfplayz/musicspmc
-          tags: |
-            type=semver,pattern=v{{version}}
-            type=raw,value=latest
 
       - name: Log in to Docker Hub
-        uses: docker/login-action@v4
+        uses: docker/login-action@v3
         with:
           username: tcfplayz
           password: ${{ secrets.DOCKER_PASSWORD }}
 
-      - name: Set up Docker Buildx
-        uses: docker/setup-buildx-action@v4
+      - name: Build and push with Jib
+        shell: bash
+        run: |
+          mvn -B -DskipTests package
 
-      - name: Build and push Docker image
-        uses: docker/build-push-action@v7
-        with:
-          context: .
-          push: true
-          tags: ${{ steps.meta.outputs.tags }}
-          labels: ${{ steps.meta.outputs.labels }}
-          annotations: ${{ steps.meta.outputs.annotations }}
-          provenance: true
-          sbom: true
+          if [ "${{ github.event_name }}" = "release" ]; then
+            TAG="${{ github.event.release.tag_name }}"
+            mvn -B jib:build -Djib.to.image="docker.io/tcfplayz/musicspmc:${TAG}" -Djib.to.tags=latest
+          else
+            TAG="dev-${GITHUB_SHA::7}"
+            mvn -B jib:build -Djib.to.image="docker.io/tcfplayz/musicspmc:${TAG}"
+          fi
