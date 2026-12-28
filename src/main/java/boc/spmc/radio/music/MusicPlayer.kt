@@ -76,8 +76,6 @@ class MusicPlayer(private val config: BotConfig) {
 	fun setVolume(v: Int) = scheduler.setVolume(v)
 
 	fun loadSong(url: String, event: SlashCommandInteractionEvent? = null) {
-		println("Loading song $url")
-
 		manager.loadItemOrdered(this, url, object: AudioLoadResultHandler {
 			override fun trackLoaded(track: AudioTrack) {
 				scheduler.queue(track)
