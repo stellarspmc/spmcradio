@@ -54,7 +54,7 @@
         <dependency>
             <groupId>dev.arbjerg</groupId>
             <artifactId>lavaplayer</artifactId>
-            <version>8ad60e0d466a6a718e01f69da1997db4af5cea0d-SNAPSHOT</version>
+            <version>2.2.7</version>
         </dependency>
         <dependency>
             <groupId>dev.lavalink.youtube</groupId>
