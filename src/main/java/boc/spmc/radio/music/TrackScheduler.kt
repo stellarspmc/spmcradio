@@ -34,10 +34,8 @@ class TrackScheduler(player: AudioPlayer): AudioEventAdapter() {
 
 		SongToTitleCacher.addSongData(track)
 
-		if (endReason.mayStartNext || endReason == AudioTrackEndReason.CLEANUP || endReason == AudioTrackEndReason.STOPPED) {
-			val track2: AudioTrack = queue.poll()
-			if (!startTrack(track2.makeClone(), false)) MusicPlayer.loopQueue()
-		}
+		if (endReason.mayStartNext || endReason == AudioTrackEndReason.CLEANUP || endReason == AudioTrackEndReason.STOPPED)
+			if (!startTrack(queue.poll().makeClone(), false)) MusicPlayer.loopQueue()
 	}
 
 	fun clearQueue() {
@@ -51,7 +49,6 @@ class TrackScheduler(player: AudioPlayer): AudioEventAdapter() {
 		lateinit var arrayQueue: ArrayList<AudioTrack> // maybe do something about this, instead of using null?
 		var shuffled = false
 
-		@JvmStatic
 		fun shuffle() {
 			val playing = player?.playingTrack ?: return
 			val tempArray = arrayQueue
@@ -68,8 +65,8 @@ class TrackScheduler(player: AudioPlayer): AudioEventAdapter() {
 		}
 
 		fun startTrack(track: AudioTrack, bool: Boolean) = player!!.startTrack(track, bool)
-		@JvmStatic val playingTrack: AudioTrack get() = player!!.playingTrack
-		@JvmStatic fun skipTrack() { player!!.stopTrack() }
-		@JvmStatic fun setVolume(volume: Int) { player!!.volume = volume }
+		val playingTrack: AudioTrack? get() = player?.playingTrack
+		fun skipTrack() { player!!.stopTrack() }
+		fun setVolume(volume: Int) { player!!.volume = volume }
 	}
 }

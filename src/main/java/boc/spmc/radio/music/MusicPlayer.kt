@@ -14,7 +14,6 @@ import net.dv8tion.jda.api.entities.*
 import net.dv8tion.jda.api.entities.channel.concrete.VoiceChannel
 import net.dv8tion.jda.api.events.interaction.command.SlashCommandInteractionEvent
 import net.dv8tion.jda.api.utils.MarkdownUtil
-import java.awt.Color
 
 object MusicPlayer {
 	private fun createEmbed(item: AudioItem, user: User): MessageEmbed {
@@ -72,6 +71,8 @@ object MusicPlayer {
 		if (player.isPaused) player.isPaused = false
 		if (player.volume == 0) player.volume = 50
 		hashMapPutAll(EventHandler.usersInCall, channel.members, 0L)
+
+		// should preset a song, probably fetch from trending / config?
 	}
 
 	fun loopQueue() {
@@ -106,12 +107,7 @@ object MusicPlayer {
 				}
 			}
 
-			override fun noMatches() {
-				val embedBuilder = EmbedBuilder()
-				embedBuilder.setDescription("No matches")
-				embedBuilder.setColor(Color(2600572))
-				event?.replyEmbeds(embedBuilder.build())?.queue()
-			}
+			override fun noMatches() { event?.replyEmbeds(EventHandler.nothingPlaying)?.queue() }
 
 			override fun loadFailed(exception: FriendlyException) {
 				val embedBuilder = EmbedBuilder()

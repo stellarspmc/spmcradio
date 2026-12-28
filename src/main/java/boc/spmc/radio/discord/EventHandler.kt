@@ -2,6 +2,7 @@ package boc.spmc.radio.discord
 
 import boc.spmc.radio.MUSIC_CHANNEL_ID
 import boc.spmc.radio.appendEmbed
+import boc.spmc.radio.discord.EventHandler.Companion.nothingPlaying
 import boc.spmc.radio.features.SPMCWrapped
 import boc.spmc.radio.features.SongToTitleCacher
 import boc.spmc.radio.getDuration
@@ -40,7 +41,7 @@ class EventHandler: ListenerAdapter() {
 
 	override fun onSlashCommandInteraction(e: SlashCommandInteractionEvent) {
 		when (e.name) {
-			"play" -> {
+			"play" -> { // should change to avoid confusion...
 				val url = e.getOption("song")?.asString ?: return
 				MusicPlayer.stopAndLoadSong(if (isValidURL(url)) url else "ytmsearch:$url", e)
 			}
@@ -82,7 +83,7 @@ class EventHandler: ListenerAdapter() {
 	}
 
 	companion object {
-		@JvmField val usersInCall = HashMap<Member, Long>()
+		val usersInCall = HashMap<Member, Long>()
 		private fun isValidURL(urlString: String): Boolean {
 			try {
 				URI(urlString)
@@ -90,15 +91,16 @@ class EventHandler: ListenerAdapter() {
 			} catch (_: Exception) { return false }
 		}
 
-		private val nowPlayingEmbed: MessageEmbed
-			get() {
-				val playingTrack = TrackScheduler.playingTrack
-				val embedBuilder = EmbedBuilder()
-				embedBuilder.addField("Now Playing", MarkdownUtil.maskedLink(playingTrack.info.title, playingTrack.info.uri), true)
-				embedBuilder.addField("Author", MarkdownUtil.monospace(playingTrack.info.author), true)
-				embedBuilder.addField("Duration", MarkdownUtil.monospace("${getDuration(playingTrack.position)} - ${getDuration(playingTrack.duration)}"), true)
-				return appendEmbed(embedBuilder)
-			}
+		private val nowPlayingEmbed: MessageEmbed get() {
+			val playingTrack = TrackScheduler.playingTrack?: return nothingPlaying
+			val embedBuilder = EmbedBuilder()
+			embedBuilder.addField("Now Playing", MarkdownUtil.maskedLink(playingTrack.info.title, playingTrack.info.uri), true)
+			embedBuilder.addField("Author", MarkdownUtil.monospace(playingTrack.info.author), true)
+			embedBuilder.addField("Duration", MarkdownUtil.monospace("${getDuration(playingTrack.position)} - ${getDuration(playingTrack.duration)}"), true)
+			return appendEmbed(embedBuilder)
+		}
+
+		val nothingPlaying = EmbedBuilder().setDescription("No matches").setColor(Color(2600572)).build()
 
 		private fun getVolumeEmbed(volume: Int): MessageEmbed {
 			val embedBuilder = EmbedBuilder()

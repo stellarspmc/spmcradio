@@ -22,11 +22,13 @@ import kotlin.collections.forEach
 import kotlin.time.DurationUnit
 import kotlin.time.toDuration
 
+//data class BotConfig(val token: String, val musicChannelId: String, val guildId: String, val refreshToken: String?, )
+
 private val configs = Configurations()
 private val configFile = File("config/config.properties")
 
 val builder: FileBasedConfigurationBuilder<PropertiesConfiguration> = configs.propertiesBuilder(configFile)
-val config: BaseConfiguration = builder.getConfiguration()
+val config: BaseConfiguration = try { builder.getConfiguration() } catch (_: Exception) { createConfig(); error("Failed to build configuration!") } // either file dne / folder
 
 val BOT_TOKEN: String? = config.getString("token")
 val MUSIC_CHANNEL_ID: String? = config.getString("music.channel.id")
@@ -40,22 +42,21 @@ val jdaBot = JDABuilder.createDefault(BOT_TOKEN).setMemberCachePolicy(MemberCach
 	.addEventListeners(EventHandler()).setAudioModuleConfig(AudioModuleConfig().withDaveSessionFactory(daveSessionFactory)).build()
 
 fun main() {
-	if (Files.notExists(Paths.get("config"))) Files.createDirectories(Paths.get("config"))
-
-	try {
-		if (!configFile.exists()) configFile.createNewFile()
-		if (BOT_TOKEN == null || MUSIC_CHANNEL_ID == null || GUILD_ID == null) {
-			config.addProperty("token", "")
-			config.addProperty("music.channel.id", "")
-			config.addProperty("guild.id", "")
-			config.addProperty("refresh.token", "")
-			builder.save()
-			error("The bot token and music channel id are not set.")
-		}
-	} catch (e: Exception) { error(e) }
-
 	jdaBot.awaitReady()
 	MusicPlayer.playMusic()
+}
+
+private fun createConfig() {
+	if (Files.notExists(Paths.get("config"))) Files.createDirectories(Paths.get("config"))
+	if (!configFile.exists()) configFile.createNewFile()
+	if (BOT_TOKEN == null || MUSIC_CHANNEL_ID == null || GUILD_ID == null) {
+		config.addProperty("token", "")
+		config.addProperty("music.channel.id", "")
+		config.addProperty("guild.id", "")
+		config.addProperty("refresh.token", "")
+		builder.save()
+		error("The bot token and music channel id are not set.")
+	}
 }
 
 fun getDuration(long: Long) = long.toDuration(DurationUnit.MILLISECONDS).toComponents { h, m, s, _ -> if (h == 0L) String.format("%02d:%02d", m, s) else String.format("%02d:%02d:%02d", h, m, s) }
