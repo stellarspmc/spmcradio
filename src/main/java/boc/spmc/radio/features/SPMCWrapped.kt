@@ -11,8 +11,8 @@ import java.io.FileWriter
 import java.util.concurrent.atomic.AtomicLong
 
 object SPMCWrapped {
-	private val log = LoggerFactory.getLogger(SPMCWrapped::class.java)
-	private val wrappedFile = File("config/wrapped.json")
+	private val log by lazy { LoggerFactory.getLogger(this.javaClass) }
+	private val wrappedFile by lazy { File("config/wrapped.json") }
 	private var data = JSONObject()
 
 	init {
@@ -38,11 +38,8 @@ object SPMCWrapped {
 		return total.get()
 	}
 
-	@Synchronized
-	fun topFiveSongs(user: User) = fetchUserSongList(user).entries.sortedByDescending { it.value }.take(5)
-
-	@Suppress("UNCHECKED_CAST")
-	private fun fetchUserSongList(user: User) = data.getOrDefault(user.id, emptyMap<String, Long>()) as Map<String, Long>
+	@Synchronized fun topFiveSongs(user: User) = fetchUserSongList(user).entries.sortedByDescending { it.value }.take(5)
+	@Suppress("UNCHECKED_CAST") private fun fetchUserSongList(user: User) = data.getOrDefault(user.id, emptyMap<String, Long>()) as Map<String, Long>
 
 	@Synchronized
 	fun save() {

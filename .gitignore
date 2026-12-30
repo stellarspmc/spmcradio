@@ -118,12 +118,8 @@ run/
 !gradle-wrapper.jar
 
 remappedSrc/
-build/
 target/
 /config.properties
 /dockerfile.txt
 /dependency-reduced-pom.xml
-/bot.jar
-/config/config.properties
-/config/song_title.json
-/config/wrapped.json
+/config

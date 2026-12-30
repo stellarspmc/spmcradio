@@ -117,7 +117,7 @@ class MusicPlayer(private val config: BotConfig) {
 		val [name, url, durationMillis] = when (item) {
 			is AudioTrack -> Triple(item.info.title, item.info.uri, item.duration)
 			is AudioPlaylist -> {
-				val selected = item.selectedTrack // could merge but would look extremely ugly
+				val selected = item.selectedTrack // could merge but would look hideous
 				if (item.isSearchResult && selected != null) Triple(selected.info.title, selected.info.uri, selected.duration)
 				else Triple(item.name, (selected ?: item.tracks.firstOrNull())?.info?.uri ?: "", item.tracks.sumOf { it.duration })
 			}

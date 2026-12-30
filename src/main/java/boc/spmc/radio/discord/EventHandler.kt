@@ -119,9 +119,7 @@ class EventHandler(private val config: BotConfig, private val music: MusicPlayer
 
 	private fun totalTimeEmbed(user: User): MessageEmbed {
 		val sb = StringBuilder()
-		SPMCWrapped.topFiveSongs(user).forEachIndexed { i, [id, ms] ->
-			sb.append("${i + 1}. ${SongToTitleCacher.fetchSongData(id)} (${getDuration(ms)})\n")
-		}
+		SPMCWrapped.topFiveSongs(user).forEachIndexed { i, [id, ms] -> sb.append("${i + 1}. ${SongToTitleCacher.fetchSongData(id)} (${getDuration(ms)})\n") }
 		return brandEmbed {
 			setTitle("${user.name}'s Top 5 Songs")
 			setDescription(sb.toString())

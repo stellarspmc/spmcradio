@@ -9,8 +9,8 @@ import java.io.FileReader
 import java.io.FileWriter
 
 object SongToTitleCacher {
-	private val log = LoggerFactory.getLogger(SongToTitleCacher::class.java)
-	private val cacheFile = File("config/song_title.json")
+	private val log by lazy { LoggerFactory.getLogger(this.javaClass) }
+	private val cacheFile by lazy { File("config/song_title.json") }
 	private val data = JSONObject()
 
 	init {
@@ -22,6 +22,8 @@ object SongToTitleCacher {
 		} catch (e: Exception) { log.error("Failed to load song_title.json", e) }
 	}
 
+	@Synchronized fun fetchSongData(identifier: String) = data.getOrDefault(identifier, "") as String
+
 	@Synchronized
 	fun addSongData(track: AudioTrack) {
 		val id = track.info.identifier ?: return
@@ -30,12 +32,6 @@ object SongToTitleCacher {
 			save()
 		}
 	}
-
-	@Synchronized
-	fun containsSongData(identifier: String) = data.containsKey(identifier)
-
-	@Synchronized
-	fun fetchSongData(identifier: String) = data.getOrDefault(identifier, "") as String
 
 	@Synchronized
 	private fun save() {

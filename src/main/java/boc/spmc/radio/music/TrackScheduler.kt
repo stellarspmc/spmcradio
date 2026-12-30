@@ -8,7 +8,6 @@ import java.util.concurrent.BlockingQueue
 import java.util.concurrent.LinkedBlockingQueue
 
 class TrackScheduler(private val player: AudioPlayer, private val onTrackEnd: (AudioTrack) -> Unit, private val onQueueEmpty: () -> Unit): AudioEventAdapter() {
-
 	private val queue: BlockingQueue<AudioTrack> = LinkedBlockingQueue()
 	val arrayQueue: ArrayList<AudioTrack> = ArrayList()
 

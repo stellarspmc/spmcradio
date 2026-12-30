@@ -7,8 +7,8 @@ import java.nio.Buffer
 import java.nio.ByteBuffer
 
 class MusicSendHandler(private val player: AudioPlayer): AudioSendHandler {
-	private val buffer: ByteBuffer = ByteBuffer.allocate(1024)
-	private val frame: MutableAudioFrame = MutableAudioFrame()
+	private val buffer = ByteBuffer.allocate(1024)
+	private val frame = MutableAudioFrame()
 
 	init { this.frame.setBuffer(buffer) }
 	override fun canProvide() = this.player.provide(this.frame)
