@@ -22,7 +22,9 @@ import kotlin.time.toDuration
 data class BotConfig(val token: String, val musicChannelId: String, val guildId: String, val refreshToken: String?)
 
 object SPMCRadio {
-	val config by lazy { val dir = Paths.get("config")
+	val config by lazy {
+		print("Initializing config...")
+		val dir = Paths.get("config")
 		if (Files.notExists(dir)) Files.createDirectories(dir)
 		val file = dir.resolve("config.properties").toFile()
 		if (!file.exists()) {
@@ -35,6 +37,7 @@ object SPMCRadio {
 	} // the sequence here doesn't matter since all is by lazy
 	val music by lazy { MusicPlayer(config) }
 	val jda by lazy {
+		print("Initializing JDA...")
 		JDABuilder.createDefault(config.token).setMemberCachePolicy(MemberCachePolicy.ALL)
 			.enableIntents(GatewayIntent.DIRECT_MESSAGE_TYPING, GatewayIntent.GUILD_MEMBERS, GatewayIntent.GUILD_MESSAGE_REACTIONS, GatewayIntent.MESSAGE_CONTENT, GatewayIntent.GUILD_VOICE_STATES)
 			.addEventListeners(EventHandler(config, music)).setAudioModuleConfig(AudioModuleConfig().withDaveSessionFactory(LDJDADaveSessionFactory(NativeDaveFactory()))).build()
@@ -42,8 +45,11 @@ object SPMCRadio {
 }
 
 fun main() {
+	println("Starting...")
 	jda.awaitReady()
+	println("JDA Await Ready")
 	music.start()
+	println("Started! Playing Music")
 }
 
 // helper functions
